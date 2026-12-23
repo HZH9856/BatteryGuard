@@ -1,0 +1,91 @@
+#!/bin/bash
+# Installer runs this component as root. Never elevate code from /Applications or Homebrew.
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 077
+label=com.local.batteryguard.batt
+base=/Library/PrivilegedHelperTools/$label
+plist=/Library/LaunchDaemons/$label.plist
+socket=$base/run/batt.sock
+assets=$(cd "$(dirname "$0")" && pwd -P)
+digest=5c2106741d881844ed6fbaf656a61f58c16bea2cbed93270ee75203f9af65100
+fail() { echo "BatteryGuard: $*" >&2; exit 1; }
+present() { [[ -e "$1" || -L "$1" ]]; }
+owned() { [[ ! -L "$1" && "$(/usr/bin/stat -f '%u' "$1")" = 0 ]]; }
+valid_binary() {
+    [[ -f "$1" && ! -L "$1" && "$(/usr/bin/shasum -a 256 "$1" | /usr/bin/cut -d ' ' -f 1)" = "$digest" ]]
+}
+external_service() {
+    local name
+    for name in sh.brew.batt homebrew.mxcl.batt cc.chlc.batt; do
+        if present "/Library/LaunchDaemons/$name.plist" || /bin/launchctl print "system/$name" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    present /var/run/batt.sock
+}
+[[ $EUID = 0 && "$3" = / ]] || fail "Use Installer on the startup volume."
+if external_service; then
+    if present "$plist"; then fail "Conflicting batt services. Resolve the existing installation first."; fi
+    echo "Existing batt service detected. No service or settings were changed."
+    exit 0
+fi
+valid_binary "$assets/batt" || fail "Corrupt batt component."
+for parent in /Library/PrivilegedHelperTools /Library/LaunchDaemons; do
+    if ! present "$parent"; then /usr/bin/install -d -o root -g wheel -m 755 "$parent"; fi
+    [[ -d "$parent" ]] && owned "$parent" || fail "Unexpected helper directory."
+done
+# Do not claim or replace unrelated files or interrupt an active installation.
+if present "$base"; then
+    [[ -d "$base" ]] && owned "$base" && valid_binary "$base/batt" && owned "$base/batt" ||
+        fail "Existing helper must be inspected before installation."
+    owned "$base/run" && [[ -d "$base/run" ]] && owned "$base/batt.json" && [[ -f "$base/batt.json" ]] ||
+        fail "Existing service data is invalid."
+else
+    if present "$plist" || /bin/launchctl print "system/$label" >/dev/null 2>&1; then fail "Unexpected existing service."; fi
+    # batt opens its socket to non-root clients. Restrict directory traversal to the installing user.
+    account=$(/usr/bin/stat -f '%Su' /dev/console)
+    [[ "$account" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ && "$(/usr/bin/id -u "$account")" -ge 501 ]] ||
+        fail "Install from a signed-in desktop account."
+    stage=$(/usr/bin/mktemp -d "$base.XXXXXXXX")
+    /usr/bin/install -o root -g wheel -m 755 "$assets/batt" "$stage/batt"
+    valid_binary "$stage/batt" || fail "Installed binary failed verification."
+    /usr/bin/install -d -o root -g wheel -m 700 "$stage/run"
+    /bin/chmod +a "user:$account allow search" "$stage/run"
+    printf '%s\n' '{"limit":100,"preventIdleSleep":false,"disableChargingPreSleep":false}' > "$stage/batt.json"
+    /bin/chmod 755 "$stage"
+    /bin/mv "$stage" "$base"
+fi
+added_plist=false
+started=false
+unwind_startup() {
+    # Only undo changes made by this run. Leave existing services and user data intact.
+    if [[ "$started" = true ]]; then
+        /bin/launchctl bootout "system/$label" || return 1
+    fi
+    if [[ "$added_plist" = true ]]; then
+        /bin/mv "$plist" "$base/service.plist.inactive"
+    fi
+}
+if present "$plist"; then
+    owned "$plist" && /usr/bin/cmp -s "$assets/service.plist" "$plist" || fail "Unexpected existing launch daemon."
+else
+    /usr/bin/install -o root -g wheel -m 644 "$assets/service.plist" "$plist"
+    added_plist=true
+fi
+if ! /bin/launchctl print "system/$label" >/dev/null 2>&1; then
+    if ! /bin/launchctl bootstrap system "$plist"; then
+        unwind_startup
+        fail "Check Background Items and run the installer again."
+    fi
+    started=true
+fi
+for attempt in {1..12}; do
+    if [[ -S "$socket" ]] && "$base/batt" --daemon-socket="$socket" status >/dev/null 2>&1; then
+        echo "BatteryGuard batt service is ready."
+        exit 0
+    fi
+    /bin/sleep 1
+done
+unwind_startup
+fail "batt did not respond. Check Background Items and hardware compatibility."

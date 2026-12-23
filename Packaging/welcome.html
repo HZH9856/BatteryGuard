@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<style>body{font:13px -apple-system;line-height:1.5}h2{font-size:19px}h3{font-size:14px;margin-bottom:2px}p{margin:4px 0 10px}</style>
+</head><body>
+<h2>BatteryGuard 供电控制</h2>
+<p>适用于 Apple 芯片 MacBook，需 macOS 27.3 或更高版本。安装前请先关闭自动循环并退出旧版 BatteryGuard。</p>
+<h3>供电组件 · batt 0.10.0</h3>
+<p>安装器需要管理员授权。新安装的后台服务随系统启动，允许安装时登录桌面的用户控制供电。已有 batt 服务会继续沿用。无需联网或安装 Homebrew。</p>
+<p>新服务将充电上限设为 100%，可能取消 macOS 已设置的充电上限。自动循环默认关闭。安装不会发出切断适配器的指令。</p>
+<p>只需监测电量时，在完整安装包的“自定”中取消勾选供电组件。单独安装组件时可直接退出安装器。</p>
+<p>部分机型不支持切换适配器。batt 的 GPL v2 许可和对应源码位于 BatteryGuard.app 的 Contents/Resources 中。</p>
+</body></html>

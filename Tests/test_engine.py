@@ -196,6 +196,7 @@ TESTS = r'''
 @MainActor func runCase(_ which: String) {
     if which == "bounds" { MemoryDefaults.values = ["upper":-20,"lower":400,"enabled":false] }
     if ["resume", "resumeHigh", "savedNoTool"].contains(which) { MemoryDefaults.values["enabled"] = true }
+    if which == "dockHidden" { MemoryDefaults.values["showInDock"] = false }
     let settings = Store.shared
     let e = Engine.shared
     func count(_ cmd: String) -> Int { Sim.s.log.filter { $0 == cmd }.count }
@@ -231,6 +232,28 @@ TESTS = r'''
                count(limit) == 0 && count(disable) == 1 && count(enable) == 1, "one-shot restored exactly once, no limit or policy writes")
     }
     switch which {
+    case "dockDefault", "dockHidden", "dockRejected", "dockCycle":
+        let initial = which != "dockHidden"
+        verify(settings.showInDock == initial, "restore Dock preference or default to visible")
+        if which == "dockCycle" { startDischarge() }
+        let before = Sim.s
+        let change = which != "dockRejected"
+        var applied = [Bool]()
+        let success = settings.setDockVisibility(!initial) { applied.append($0); return change }
+        verify(success == change && applied == [!initial], "apply requested policy once")
+        let expected = change ? !initial : initial
+        verify(settings.showInDock == expected, "changed only if macOS accepted the policy")
+        if change {
+            verify(MemoryDefaults.values["showInDock"] as? Bool == expected, "setting persisted")
+        } else {
+            verify(MemoryDefaults.values["showInDock"] == nil, "rejected change not persisted")
+        }
+        verify(settings.setDockVisibility(expected) { _ in false }, "duplicate does not reapply")
+        pump()
+        verify(settings.enabled == (which == "dockCycle") && settings.upper == 80 && settings.lower == 20,
+               "Dock changes leave automatic cycle and thresholds intact")
+        verify(Sim.s.log == before.log && Sim.s.idling == before.idling && Sim.s.ac == before.ac,
+               "Dock changes do not send power commands")
     case "percentage":
         for p in 0...100 {
             for factor in [1, 2, 10, 100] {
@@ -875,6 +898,7 @@ def main():
     source = Path(sys.argv[1]) if len(sys.argv) > 1 else default_source
     cases = sys.argv[2:] or "percentage bounds monitor cycle low health toggle quit unsupported missing error restoreError duplicate readers quitWhenOff quitDuringStop stale startupRefresh retry".split()
     if not sys.argv[2:]:
+        cases.extend("dockDefault dockHidden dockRejected dockCycle".split())
         cases.extend("statusItem resume resumeHigh manualCycle manualBounds manualAdapter manualTakeover manualOff manualLow manualEdit "
                      "manualTimeout manualQuit manualQuitPending manualFailure manualLostRead manualStale manualStop".split())
         cases.extend("installLater limitFailure noTool offline savedNoTool manualNoTool manualOffline manualUnsupported cancelStatus quitStatus "

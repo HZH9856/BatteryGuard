@@ -6,17 +6,38 @@ Apple Silicon MacBook 的菜单栏电池工具。查看当前供电来源、电�
 
 A macOS menu bar app for monitoring battery health and power history, with optional adapter control through [batt](https://github.com/charlie0129/batt). The interface is in Simplified Chinese.
 
-**2.3.0** · macOS 27.3+ · Apple Silicon · Swift 6 · [更新记录](CHANGELOG.md)
+**[下载 BatteryGuard 2.3.1 安装包](https://github.com/HZH9856/BatteryGuard/releases/download/v2.3.1/BatteryGuard-2.3.1.pkg)** · [发布说明](https://github.com/HZH9856/BatteryGuard/releases/tag/v2.3.1) · [更新记录](CHANGELOG.md)
 
-## 安装
+适用于配备 Apple 芯片的 MacBook，需 macOS 27.3 或更高版本。界面为简体中文。
 
-1. 从 [Releases](https://github.com/HZH9856/BatteryGuard/releases) 下载 `BatteryGuard-2.3.0.pkg`。升级时先关掉自动循环、确认已恢复外接供电，再退出旧版。
-2. 打开安装包，按 macOS 的提示授权。默认安装应用和 [batt 0.10.0](https://github.com/charlie0129/batt/releases/tag/v0.10.0) 供电组件，全程可离线完成。无需 Homebrew。
-3. 在“应用程序”中打开 BatteryGuard。自动循环默认关闭，升级时保留原设置。使用供电控制前请先查看上下限。
+> **测试版**。安装包尚未使用 Developer ID 签名，也未经 Apple 公证。macOS 可能阻止安装。你也可以审阅源码后自行构建。
 
-只查看电池信息时，可在“自定”中取消勾选供电组件。稍后点击应用里的“安装供电组件…”即可补装，安装后无需重启电脑。取消勾选不会删除原有服务。
+## 2.3.1 新功能
 
-> **测试版**。当前安装包没有 Developer ID 签名或 Apple 公证，macOS 可能阻止安装。可审阅源码后自行构建。已验证安装包内容、安装选项和模拟安装流程，尚未在未安装过 batt 的独立 Mac 上实测完整安装。
+**在 Dock 中显示**默认开启。想只保留菜单栏图标，点击菜单栏里的 BatteryGuard，依次打开“详情 → 控制与健康 → 显示”，关闭“在 Dock 中显示”。更改立即生效，下次打开应用时保留选择。
+
+要找回 Dock 图标，从菜单栏进入同一位置重新打开开关即可。切换显示方式不会改变自动循环或充放电上下限。
+
+## 安装与升级
+
+1. 下载 [BatteryGuard-2.3.1.pkg](https://github.com/HZH9856/BatteryGuard/releases/download/v2.3.1/BatteryGuard-2.3.1.pkg)（约 11.1 MiB）。从旧版升级时，先关闭自动循环，确认已恢复外接供电，再从菜单栏退出旧版。
+2. 双击安装包，按 macOS 提示授权。默认安装主程序和 [batt 0.10.0](https://github.com/charlie0129/batt/releases/tag/v0.10.0) 供电组件。安装可离线完成，无需 Homebrew。检测到已有服务时继续沿用。
+3. 从“应用程序”打开 BatteryGuard。首次使用默认关闭自动循环。升级后保留原有上下限，如需继续循环，请检查上下限后再开启。
+
+**只想查看电池信息**，可在安装器的“自定”中取消勾选供电组件。以后可在应用内点击“安装供电组件…”补装。取消勾选会保留已有服务。新装供电组件可能取消 macOS 原有的充电上限，详见下方的供电控制说明。
+
+<details>
+<summary>核对 2.3.1 安装包的 SHA-256</summary>
+
+如果安装包保存在“下载”文件夹，可以在终端运行以下命令。
+
+```bash
+shasum -a 256 ~/Downloads/BatteryGuard-2.3.1.pkg
+```
+
+本次发布的文件摘要为 `b750cb8df7c9e5dc99ed282a46f04e4f5830d798e9bc56cf6e10778087f2e43a`。
+
+</details>
 
 ## 日常使用
 
@@ -29,7 +50,7 @@ A macOS menu bar app for monitoring battery health and power history, with optio
 需要配备 Apple 芯片的 Mac 和支持 macOS 27.3 SDK 的 Xcode 或 Command Line Tools。已在 macOS 27.3.1、Swift 6.4.4 上编译。
 
 ```bash
-git clone https://github.com/HZH9856/BatteryGuard.git
+git clone --branch v2.3.1 https://github.com/HZH9856/BatteryGuard.git
 cd BatteryGuard
 bash build.sh
 ```
@@ -40,7 +61,7 @@ bash build.sh
 bash Packaging/build_pkg.sh
 ```
 
-完整构建需要 Python 3.8+，首次构建需联网下载固定版本的 batt、对应源码及其 Go 依赖。脚本核对发布包、源码包的 SHA-256 和各模块的 go.sum，生成 `.build/BatteryGuard-2.3.0.pkg`，并更新 `.build/BatteryGuard.app`。两种构建都只对应用作本地临时签名，不会启动应用、安装服务或切换实际供电。
+完整构建需要 Python 3.8+，首次构建需联网下载固定版本的 batt、对应源码及其 Go 依赖。脚本核对发布包、源码包的 SHA-256 和各模块的 go.sum，生成 `.build/BatteryGuard-2.3.1.pkg`，并更新 `.build/BatteryGuard.app`。两种构建都只对应用作本地临时签名，不会启动应用、安装服务或切换实际供电。
 
 ## 可选的供电控制
 
@@ -70,7 +91,9 @@ python3 Tests/test_history.py Sources/main.swift
 python3 Tests/test_packaging.py
 ```
 
-控制测试使用模拟电池和模拟命令，历史记录测试使用临时 SQLite 数据库。安装测试在临时目录中模拟系统服务、账户权限和套接字。测试不会启动完整应用或控制实际供电。恢复供电的重试逻辑已通过模拟测试，未对真实适配器执行断电测试。
+2.3.1 通过 95 项测试，涵盖控制与设置 70 项、历史记录 11 项、安装及命令路由 14 项。另用独立的 AppKit 测试程序验证了 Dock 隐藏、重新显示及菜单栏入口。
+
+控制测试使用模拟电池和模拟命令，历史记录测试使用临时 SQLite 数据库。安装测试在临时目录中模拟系统服务、账户权限和套接字。测试不会启动完整应用或控制实际供电。恢复供电的重试逻辑已通过模拟测试，未对真实适配器执行断电测试，也尚未在未安装过 batt 的独立 Mac 上实测完整安装。
 
 ## 本地数据
 

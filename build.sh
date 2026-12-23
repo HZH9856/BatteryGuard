@@ -9,7 +9,7 @@ app="$stage/BatteryGuard.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 plutil -lint Info.plist
 cp Info.plist "$app/Contents/Info.plist"
-cp Assets/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+install -m 644 Assets/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 if [[ "$#" == 2 && "$1" == --with-batt ]]; then
     install -m 644 "$2" "$app/Contents/Resources/BatteryGuard-batt.pkg"
     install -m 644 .build/batt-input/LICENSE "$app/Contents/Resources/batt-LICENSE.txt"

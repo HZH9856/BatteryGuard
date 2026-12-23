@@ -9,6 +9,17 @@ final class Store: ObservableObject {
     static let shared = Store()
     private let ud = UserDefaults(suiteName: "BatteryGuardSettings")!
 
+    @Published private(set) var showInDock: Bool
+
+    // macOS 接受切换后再保存。显示设置与供电引擎相互独立。
+    func setDockVisibility(_ visible: Bool, apply: (Bool) -> Bool) -> Bool {
+        guard visible != showInDock else { return true }
+        guard apply(visible) else { return false }
+        showInDock = visible
+        ud.set(visible, forKey: "showInDock")
+        return true
+    }
+
     @Published var enabled: Bool {
         didSet {
             guard enabled != oldValue else { return }
@@ -39,6 +50,7 @@ final class Store: ObservableObject {
     private init() {
         let d = ud.dictionaryRepresentation()
         let high = min(100, max(50, d["upper"] as? Int ?? 100))
+        showInDock = d["showInDock"] as? Bool ?? true
         enabled = d["enabled"] as? Bool ?? false
         upper = high
         lower = min(50, high - 1, max(1, d["lower"] as? Int ?? 10))
@@ -1861,6 +1873,40 @@ struct ContentView: View {
     }
 }
 
+private struct DockVisibilityToggle: View {
+    @ObservedObject private var store = Store.shared
+
+    static func apply(_ visible: Bool) -> Bool {
+        let policy: NSApplication.ActivationPolicy = visible ? .regular : .accessory
+        return NSApp.activationPolicy() == policy || NSApp.setActivationPolicy(policy)
+    }
+
+    private func changeVisibility(_ visible: Bool) {
+        let detail = NSApp.keyWindow
+        guard store.setDockVisibility(visible, apply: Self.apply) else {
+            let alert = NSAlert()
+            alert.messageText = "暂时无法更改 Dock 显示设置"
+            alert.informativeText = "已保留原来的设置，请稍后重试。"
+            alert.runModal()
+            return
+        }
+        // 切换应用类型可能让详情窗口失去焦点，仅恢复仍然打开的窗口。
+        DispatchQueue.main.async { [weak detail] in
+            guard let detail, detail.isVisible, !detail.isMiniaturized, !NSApp.isHidden else { return }
+            NSApp.activate()
+            detail.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { store.showInDock }, set: changeVisibility)) {
+            Text("在 Dock 中显示")
+            Text("关闭后，仍可从菜单栏打开 BatteryGuard。")
+        }
+        .toggleStyle(.switch)
+    }
+}
+
 private struct ControlDetails: View {
     var body: some View {
         Form {
@@ -1869,6 +1915,7 @@ private struct ControlDetails: View {
                 ChargingControls()
             }
             Section("控制策略") { PolicyControls(store: .shared) }
+            Section("显示") { DockVisibilityToggle() }
             Section("实时供电") { PowerDetails() }
             Section {
                 HealthDetails()
@@ -2355,6 +2402,6 @@ MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
-    app.setActivationPolicy(.regular)
+    _ = DockVisibilityToggle.apply(Store.shared.showInDock)
     withExtendedLifetime(delegate) { app.run() }
 }
